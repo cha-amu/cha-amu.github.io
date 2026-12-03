@@ -1068,6 +1068,26 @@ img {
   border: 0;
 }
 
+/* A term's example from the dictionary. The example is at most 720px wide with 16px around
+   it, so the box stops there and sits in the middle like a sized image. The frame reports
+   its own height (MarkdownView); until the first report it holds a square, close to what
+   most examples need. */
+.markdown-example {
+  width: min(100%, 47rem);
+  margin: 1rem auto;
+  overflow: hidden;
+  border: 2px solid var(--color-ink);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.markdown-example__frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 0;
+}
+
 .archive-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

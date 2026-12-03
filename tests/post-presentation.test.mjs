@@ -135,6 +135,40 @@ test('standalone YouTube links render a poster before loading the privacy-enhanc
   assert.match(unsafe, /<a href="https:\/\/example\.com\/watch\?v=kcu0r7O-TzY"/);
 });
 
+test('a dictionary term address on its own line renders the example frame of that term', async () => {
+  const { renderMarkdown } = await importCompiledSource('src/utils/markdown.ts', 'markdown.js');
+  const linked = renderMarkdown('[터널링 "예시"](https://whatsitcalled.chaamu.net/ko/tunneling/)');
+  const plain = renderMarkdown('https://whatsitcalled.chaamu.net/en/continuous-collision-detection');
+  const inline = renderMarkdown('사전의 [터널링](https://whatsitcalled.chaamu.net/ko/tunneling/) 항목');
+  const listed = renderMarkdown('- [터널링](https://whatsitcalled.chaamu.net/ko/tunneling/)');
+
+  assert.match(linked, /^<div class="markdown-example"><iframe class="markdown-example__frame" /);
+  assert.match(linked, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/\?id=tunneling&amp;lang=ko&amp;theme=light"/);
+  assert.match(linked, /title="터널링 &quot;예시&quot;"/);
+  assert.match(linked, /loading="lazy"/);
+  assert.match(plain, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/\?id=continuous-collision-detection&amp;lang=en&amp;theme=light"/);
+  assert.match(plain, /title="용어 예시"/);
+  // Inside a sentence or a list the address stays an ordinary link.
+  for (const html of [inline, listed]) {
+    assert.doesNotMatch(html, /<iframe/);
+    assert.match(html, /<a href="https:\/\/whatsitcalled\.chaamu\.net\/ko\/tunneling\/"/);
+  }
+  // Only a term address becomes a frame: not the list, the policy, another site, or an address with more in it.
+  for (const address of [
+    'https://whatsitcalled.chaamu.net/ko/',
+    'https://whatsitcalled.chaamu.net/ko/privacy/',
+    'https://whatsitcalled.chaamu.net/embed/?id=tunneling',
+    'https://whatsitcalled.chaamu.net/ko/tunneling/?q=1',
+    'https://whatsitcalled.chaamu.net/ko/Tunneling/',
+    'https://whatsitcalled.chaamu.net.example.com/ko/tunneling/',
+    'http://whatsitcalled.chaamu.net/ko/tunneling/',
+    'https://example.com/ko/tunneling/'
+  ]) {
+    assert.doesNotMatch(renderMarkdown(address), /<iframe/, address);
+    assert.doesNotMatch(renderMarkdown(`[예시](${address})`), /<iframe/, address);
+  }
+});
+
 test('active editing refreshes an administrator session before the final two-minute window', async () => {
   const source = compileSource('src/utils/adminSessionRefresh.ts', 'adminSessionRefresh.js');
   const { shouldRefreshAdminSession } = await importSource(source);

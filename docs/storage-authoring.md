@@ -101,6 +101,20 @@ id         선택. 보통 쓰지 않는다. 없으면 posts/... 경로로 자동
 https://www.youtube.com/watch?v=kcu0r7O-TzY
 ```
 
+## 용어 사전 예시
+
+용어 사전 「그거 이름이 뭐더라」의 용어 주소를 별도 줄에 두면 그 용어의 조작 예시가 글 안에 표시된다. 예시 이름을 함께 적는 형식을 권장한다. 이름은 화면 낭독기가 읽는 프레임 제목이 된다.
+
+```md
+[터널링 예시](https://whatsitcalled.chaamu.net/ko/tunneling/)
+```
+
+주소만 한 줄에 적어도 같은 방식으로 표시된다. 주소의 `ko`, `en`이 예시의 언어를 정한다. 문장이나 목록 안에 쓴 주소는 일반 링크로 남는다.
+
+```md
+https://whatsitcalled.chaamu.net/ko/tunneling/
+```
+
 ## 자료 파일 업로드
 
 이미지는 `assets/images/YYYY/` 아래에 둔다.

@@ -1,6 +1,6 @@
 import 'katex/dist/katex.min.css';
-import type { MouseEvent } from 'react';
-import { renderMarkdown, type MarkdownOptions } from '../utils/markdown';
+import { useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { renderMarkdown, TERM_EXAMPLE_ORIGIN, type MarkdownOptions } from '../utils/markdown';
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -23,6 +23,23 @@ function activateYoutubeVideo(event: MouseEvent<HTMLDivElement>) {
   target.replaceWith(iframe);
 }
 
+/** Far above any example; a wrong report cannot stretch the page without end. */
+const TERM_EXAMPLE_MAX_HEIGHT = 4000;
+
+/** The example page reports its height as { type: 'wic:embed-size', height }; its frame takes that height. */
+function resizeTermExample(body: HTMLElement, event: MessageEvent) {
+  if (event.origin !== TERM_EXAMPLE_ORIGIN) return;
+  const data: unknown = event.data;
+  if (!data || typeof data !== 'object') return;
+  const { type, height } = data as { type?: unknown; height?: unknown };
+  if (type !== 'wic:embed-size' || typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return;
+  for (const frame of body.querySelectorAll<HTMLIFrameElement>('iframe.markdown-example__frame')) {
+    if (frame.contentWindow !== event.source) continue;
+    frame.style.height = `${Math.min(Math.ceil(height), TERM_EXAMPLE_MAX_HEIGHT)}px`;
+    return;
+  }
+}
+
 export function MarkdownView({
   markdown,
   baseUrl,
@@ -34,14 +51,33 @@ export function MarkdownView({
   rootUrl?: string;
   resolveLink?: MarkdownOptions['resolveLink'];
 }) {
-  const html = renderMarkdown(markdown || '', { baseUrl, rootUrl, resolveLink });
+  const html = useMemo(
+    () => renderMarkdown(markdown || '', { baseUrl, rootUrl, resolveLink }),
+    [markdown, baseUrl, rootUrl, resolveLink]
+  );
+  // React writes innerHTML again whenever this object is a new one, even with the same HTML.
+  // That would reload every frame in the body (a playing video, an example in use) on each
+  // render of the page around it, so the object changes only when the HTML does.
+  const content = useMemo(() => ({ __html: html }), [html]);
   const hasYoutubeVideo = html.includes('class="markdown-video__trigger"');
+  const hasTermExample = html.includes('class="markdown-example__frame"');
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // A layout effect, so the listener is in place before a frame from this render can load and report.
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!hasTermExample || !body) return;
+    const onMessage = (event: MessageEvent) => resizeTermExample(body, event);
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [hasTermExample]);
 
   return (
     <div
+      ref={bodyRef}
       className="markdown-body"
       onClick={hasYoutubeVideo ? activateYoutubeVideo : undefined}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={content}
     />
   );
 }

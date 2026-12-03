@@ -62,18 +62,47 @@ function youtubeVideoId(value: string): string | null {
   }
 }
 
-function youtubeEmbed(value: string): YouTubeEmbed | null {
+/** A line that is one link and nothing else: a bare address, or `[label](address)`. */
+function standaloneLink(value: string): { url: string; label: string } {
   const trimmed = value.trim();
   const markdownLink = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(trimmed);
-  const url = markdownLink?.[2] || trimmed;
-  const id = youtubeVideoId(url);
+  return { url: markdownLink?.[2] || trimmed, label: markdownLink?.[1].trim() || '' };
+}
+
+function youtubeEmbed(value: string): YouTubeEmbed | null {
+  const link = standaloneLink(value);
+  const id = youtubeVideoId(link.url);
   if (!id) return null;
-  return { id, title: markdownLink?.[1].trim() || 'YouTube video' };
+  return { id, title: link.label || 'YouTube video' };
 }
 
 function renderYoutubeEmbed(embed: YouTubeEmbed): string {
   const title = escapeHtml(embed.title);
   return `<div class="markdown-video"><button type="button" class="markdown-video__trigger" data-youtube-id="${embed.id}" data-youtube-title="${title}" aria-label="YouTube 영상 재생: ${title}"><img class="markdown-video__thumbnail" src="https://i.ytimg.com/vi/${embed.id}/hqdefault.jpg" alt="" width="480" height="360" loading="eager" decoding="async" /><span class="markdown-video__play" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M9 7.5v9l7-4.5z" /></svg></span></button></div>`;
+}
+
+/** The term dictionary (그거 이름이 뭐더라). Its /embed/ page shows one term's example and reports its own height. */
+export const TERM_EXAMPLE_ORIGIN = 'https://whatsitcalled.chaamu.net';
+const TERM_ADDRESS = /^https:\/\/whatsitcalled\.chaamu\.net\/(ko|en)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
+
+interface TermExample {
+  id: string;
+  lang: string;
+  title: string;
+}
+
+/** A term's address on its own line. /ko/privacy/ has the same shape but is not a term. */
+function termExample(value: string): TermExample | null {
+  const link = standaloneLink(value);
+  const match = TERM_ADDRESS.exec(link.url);
+  if (!match || match[2] === 'privacy') return null;
+  return { id: match[2], lang: match[1], title: link.label || '용어 예시' };
+}
+
+// The blog has one light theme, so the example is asked for in light whatever the visitor's system uses.
+function renderTermExample(example: TermExample): string {
+  const src = `${TERM_EXAMPLE_ORIGIN}/embed/?id=${example.id}&amp;lang=${example.lang}&amp;theme=light`;
+  return `<div class="markdown-example"><iframe class="markdown-example__frame" src="${src}" title="${escapeHtml(example.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
 }
 
 const INLINE_TOKEN_OPEN = '\uE000';
@@ -277,6 +306,13 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions = {}):
     if (video) {
       closeList();
       html.push(renderYoutubeEmbed(video));
+      continue;
+    }
+
+    const example = termExample(line);
+    if (example) {
+      closeList();
+      html.push(renderTermExample(example));
       continue;
     }
 
