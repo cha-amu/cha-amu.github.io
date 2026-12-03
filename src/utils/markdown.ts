@@ -100,8 +100,9 @@ function termExample(value: string): TermExample | null {
 }
 
 // The blog has one light theme, so the example is asked for in light whatever the visitor's system uses.
+// The term is in the path: the dictionary's visit statistics keep the path and drop the query string.
 function renderTermExample(example: TermExample): string {
-  const src = `${TERM_EXAMPLE_ORIGIN}/embed/?id=${example.id}&amp;lang=${example.lang}&amp;theme=light`;
+  const src = `${TERM_EXAMPLE_ORIGIN}/embed/${example.lang}/${example.id}/?theme=light`;
   return `<div class="markdown-example"><iframe class="markdown-example__frame" src="${src}" title="${escapeHtml(example.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
 }
 

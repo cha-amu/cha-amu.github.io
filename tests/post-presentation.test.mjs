@@ -143,10 +143,10 @@ test('a dictionary term address on its own line renders the example frame of tha
   const listed = renderMarkdown('- [터널링](https://whatsitcalled.chaamu.net/ko/tunneling/)');
 
   assert.match(linked, /^<div class="markdown-example"><iframe class="markdown-example__frame" /);
-  assert.match(linked, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/\?id=tunneling&amp;lang=ko&amp;theme=light"/);
+  assert.match(linked, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/ko\/tunneling\/\?theme=light"/);
   assert.match(linked, /title="터널링 &quot;예시&quot;"/);
   assert.match(linked, /loading="lazy"/);
-  assert.match(plain, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/\?id=continuous-collision-detection&amp;lang=en&amp;theme=light"/);
+  assert.match(plain, /src="https:\/\/whatsitcalled\.chaamu\.net\/embed\/en\/continuous-collision-detection\/\?theme=light"/);
   assert.match(plain, /title="용어 예시"/);
   // Inside a sentence or a list the address stays an ordinary link.
   for (const html of [inline, listed]) {
