@@ -25,17 +25,27 @@ function activateYoutubeVideo(event: MouseEvent<HTMLDivElement>) {
 
 /** Far above any example; a wrong report cannot stretch the page without end. */
 const TERM_EXAMPLE_MAX_HEIGHT = 4000;
+const TERM_EXAMPLE_MIN_WIDTH = 240;
 
-/** The example page reports its height as { type: 'wic:embed-size', height }; its frame takes that height. */
+const isSize = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** The example page reports { type: 'wic:embed-size', height, width }: its height as laid out now and
+ * the widest frame it uses. Its frame takes that height, and the box around it gets no wider than
+ * that width, so an example on a phone stage sits in a narrow box instead of a wide empty one. */
 function resizeTermExample(body: HTMLElement, event: MessageEvent) {
   if (event.origin !== TERM_EXAMPLE_ORIGIN) return;
   const data: unknown = event.data;
   if (!data || typeof data !== 'object') return;
-  const { type, height } = data as { type?: unknown; height?: unknown };
-  if (type !== 'wic:embed-size' || typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return;
+  const { type, height, width } = data as { type?: unknown; height?: unknown; width?: unknown };
+  if (type !== 'wic:embed-size' || !isSize(height)) return;
   for (const frame of body.querySelectorAll<HTMLIFrameElement>('iframe.markdown-example__frame')) {
     if (frame.contentWindow !== event.source) continue;
     frame.style.height = `${Math.min(Math.ceil(height), TERM_EXAMPLE_MAX_HEIGHT)}px`;
+    const box = frame.parentElement;
+    if (box && isSize(width)) {
+      const border = box.offsetWidth - box.clientWidth;
+      box.style.maxWidth = `${Math.max(Math.ceil(width), TERM_EXAMPLE_MIN_WIDTH) + border}px`;
+    }
     return;
   }
 }

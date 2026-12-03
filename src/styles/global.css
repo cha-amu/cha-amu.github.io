@@ -1068,12 +1068,11 @@ img {
   border: 0;
 }
 
-/* A term's example from the dictionary. The example is at most 720px wide with 16px around
-   it, so the box stops there and sits in the middle like a sized image. The frame reports
-   its own height (MarkdownView); until the first report it holds a square, close to what
-   most examples need. */
+/* A term's example from the dictionary, in a box as wide as a large image. The frame reports
+   its own height and the widest it needs (MarkdownView). Until the first report it holds the
+   height most examples end at: about 600px on a wide column, and taller than wide on a phone. */
 .markdown-example {
-  width: min(100%, 47rem);
+  width: min(100%, 44rem);
   margin: 1rem auto;
   overflow: hidden;
   border: 2px solid var(--color-ink);
@@ -1084,8 +1083,15 @@ img {
 .markdown-example__frame {
   display: block;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  height: 600px;
   border: 0;
+}
+
+@media (max-width: 760px) {
+  .markdown-example__frame {
+    height: auto;
+    aspect-ratio: 2 / 3;
+  }
 }
 
 .archive-grid {
