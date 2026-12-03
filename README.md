@@ -8,6 +8,7 @@ GitHub Pages에 배포할 개인용 자료 아카이브 사이트입니다.
 - GitHub Pages static hosting
 - Cloudflare Worker gateway (`worker/`) with D1 for guestbook, IP bans, rate limits, things, asset overrides and audit logs
 - Cloudflare Turnstile for guestbook writes
+- Cloudflare Web Analytics for visit statistics on every built page except `/admin/` (the tag and its public token are in `vite.config.ts`; see `docs/deployment.md` section 11)
 - Storage manifests from `/storage/manifests/*.json` on the blog address serving the page
 
 ## Local development

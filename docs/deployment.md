@@ -226,3 +226,14 @@ npx wrangler d1 execute cha-amu-security --remote --command="SELECT COUNT(*) FRO
 3. 서버에서 도는 두 곳은 주소가 기본값으로 들어 있으므로 바꿔 준다. `cha-amu/storage`의 `.github/workflows/sync.yml`의 `STORAGE_BASE_URL`, 위키 발행 도구 Pages 프로젝트 `amuknowl`의 환경 변수 `AMUWIKI_URL`·`AMUWIKI_INDEX_URL`·`AMUWIKI_STORAGE_BASE_URL`을 `cha-amu.github.io` 주소로 넣는다.
 
 한 번 리디렉트를 받은 브라우저는 301을 기억해서, 캐시가 지워질 때까지 새 주소로 가려고 할 수 있다.
+
+## 11. 방문 통계
+
+2026-12-04부터 Cloudflare Web Analytics로 방문 통계를 집계한다.
+
+- 보는 곳: Cloudflare 대시보드 → Analytics → Web Analytics의 사이트 `blog.chaamu.net`. 글과 위키 문서에 넣은 용어 사전 예시의 조회는 사전 사이트(`whatsitcalled.pages.dev +1`)에 따로 쌓인다.
+- 스크립트 태그는 `vite.config.ts`가 빌드할 때 `</body>` 앞에 넣는다. 토큰(`webAnalyticsToken`)은 페이지에 그대로 실리는 공개 값이다. 개발 서버와 `/admin/` 페이지에는 넣지 않으며, 빌드 결과에 태그가 정확히 한 번 들어가지 않으면 빌드가 실패한다.
+- `blog.chaamu.net`은 Cloudflare 프록시를 거치지 않으므로(10번 참고) 대시보드의 자동 설치를 쓸 수 없다. Web Analytics에서 호스트 이름으로 사이트를 추가해 받은 JS 코드 조각을 쓴다. 사이트를 다시 만들면 `webAnalyticsToken`만 바꾼다.
+- 통계에는 주소의 경로만 남는다. 스크립트가 보내기 전에 `#` 뒤와 `?` 뒤를 지우므로, 글(`/posts/#id`)과 위키 문서(`/wiki/#id`)를 연 것은 각각 `/posts/`, `/wiki/` 조회로 합쳐지고 검색어도 남지 않는다. 메뉴를 옮기거나 글·문서를 열 때마다 조회 한 번으로 센다.
+- 방문자에게 알리는 내용은 개인정보 처리방침의 '자동 수집과 저장'에 있다. 집계 범위를 바꾸면 방침도 함께 고친다.
+- 배포 후 확인: 페이지를 열면 `cloudflareinsights.com/cdn-cgi/rum` 요청의 `location`이 그 페이지의 경로인지, `/admin/`에서는 요청이 없는지 본다.
