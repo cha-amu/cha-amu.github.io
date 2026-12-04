@@ -140,7 +140,7 @@ function GraphFrame({ resource, scope, compact, allowedKeys, onError, onEscape, 
       ref={frameRef}
       className="wiki-graph__frame"
       src={src}
-      title={t(scope === 'local' ? 'wiki.localGraphTitle' : 'wiki.fullGraphTitle', { title: resource.title })}
+      title={t(scope === 'local' ? 'wiki.localGraphTitle' : resource.kind === 'all' ? 'wiki.allGraphFrameTitle' : 'wiki.fullGraphTitle', { title: resource.title })}
       name={`amuwiki-${scope}-${frameId}`}
       sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
       referrerPolicy="no-referrer"
@@ -191,7 +191,8 @@ function GraphDialog({ resource, allowedKeys, onClose, onError }: {
       <span className="sr-only" tabIndex={0} onFocus={() => dialogRef.current?.querySelector('iframe')?.focus()} />
       <div className="wiki-graph-dialog__content">
         <div className="wiki-graph-dialog__head">
-          <h2 id={titleId}>{t('wiki.graphFor', { title: resource.title })}</h2>
+          {/* Opened from a document the dialog starts on its surroundings; the whole map is a switch inside the embed. */}
+          <h2 id={titleId}>{resource.kind === 'all' ? t('wiki.allGraphTitle') : t('wiki.graphFor', { title: resource.title })}</h2>
           <button ref={closeRef} className="tool-icon-link" type="button" autoFocus aria-label={t('wiki.closeGraph')} onClick={onClose}>
             <CloseIcon />
           </button>
