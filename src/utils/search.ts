@@ -1,7 +1,7 @@
 import type { ArchiveAsset, Post, SearchResult } from '../types';
 import { postTimestamp } from './postTimestamp';
 import { normalizeText } from './strings';
-import { DEFAULT_WIKI_BASE_URL, wikiDocumentUrl, type PublicWikiDocument } from './publicWiki';
+import { DEFAULT_WIKI_BASE_URL, wikiDocumentUrl, type PublicWikiDocument, type WikiSearchEntries } from './publicWiki';
 
 const SEARCH_SNIPPET_LENGTH = 180;
 
@@ -35,7 +35,7 @@ function matchedSnippet(values: unknown[], query: string, fallbackValues: unknow
   return fallbackSnippet(fallbackValues);
 }
 
-export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query: string, documents: PublicWikiDocument[] = [], wikiBaseUrl = DEFAULT_WIKI_BASE_URL): SearchResult[] {
+export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query: string, documents: PublicWikiDocument[] = [], wikiBaseUrl = DEFAULT_WIKI_BASE_URL, entries?: WikiSearchEntries | null): SearchResult[] {
   const q = normalizeText(query);
   if (!q) return [];
 
@@ -76,12 +76,14 @@ export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query:
   }
 
   for (const document of documents) {
-    if (!matches([document.title, document.body, ...document.tags, ...document.sources.map((source) => source.label)])) continue;
+    const entry = entries?.get(document.id);
+    const body = entry?.body ?? document.lead;
+    if (!matches([document.title, body, ...document.tags]) && !entry?.sources.some((source) => matches([source.label]))) continue;
     results.push({
       id: document.id,
       type: 'wiki',
       title: document.title,
-      excerpt: matchedSnippet([document.body], q, [document.body]),
+      excerpt: matchedSnippet([body], q, [body]),
       tags: document.tags,
       href: wikiDocumentUrl(wikiBaseUrl, document.id),
       date: document.updated || undefined

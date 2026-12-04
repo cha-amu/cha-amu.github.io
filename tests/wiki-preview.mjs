@@ -6,14 +6,14 @@ import { createServer } from 'vite';
 
 const blogOrigin = 'http://localhost:5186';
 const wikiOrigin = process.env.WIKI_FIXTURE_CROSS_ORIGIN ? 'http://localhost:5187' : blogOrigin;
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/public-wiki.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/wiki-index.json', import.meta.url), 'utf8'));
 Object.assign(process.env, {
   VITE_API_URL: `${blogOrigin}/__fixture__/api`,
   VITE_STORAGE_BASE_URL: blogOrigin,
   VITE_STORAGE_POSTS_MANIFEST_URL: `${blogOrigin}/__fixture__/posts.json`,
   VITE_ARCHIVE_MANIFEST_URL: `${blogOrigin}/__fixture__/assets.json`,
   VITE_WIKI_EMBED_URL: `${wikiOrigin}/amuwiki/`,
-  VITE_WIKI_INDEX_URL: `${blogOrigin}/__fixture__/wiki.json`
+  VITE_WIKI_INDEX_URL: `${blogOrigin}/__fixture__/wiki-index.json`
 });
 const posts = ['connected', 'unconnected', 'missing-document', 'missing-resource'].map((id, index) => ({
   id, path: `posts/${id}.md`, title: `Fixture ${id}`, body: '---\nstatus: published\n---\n# Fixture body\n\n' + 'Scroll preservation fixture.\n\n'.repeat(22),
@@ -39,9 +39,15 @@ function middleware(req, res, next = () => { res.statusCode = 404; res.end(); })
     });
   } else if (url.pathname === '/__fixture__/posts.json') json({ posts });
   else if (url.pathname === '/__fixture__/assets.json') json({ version: 1, assets });
-  else if (url.pathname === '/__fixture__/wiki.json') {
+  else if (url.pathname === '/__fixture__/wiki-index.json') {
     if (process.env.WIKI_FIXTURE_MODE === 'error') json({}, 503);
     else json(process.env.WIKI_FIXTURE_MODE === 'empty' ? { ...fixture, documents: [], resources: [] } : fixture);
+  } else if (/^\/__fixture__\/(wiki-search\.json|docs\/wiki-(one|two)\.json)$/.test(url.pathname)) {
+    const file = url.pathname.slice('/__fixture__/'.length);
+    const mode = process.env.WIKI_FIXTURE_MODE;
+    if ((mode === 'body-error' && file.startsWith('docs/')) || (mode === 'search-error' && file === 'wiki-search.json')) json({}, 503);
+    else if (mode === 'empty' && file === 'wiki-search.json') json({ version: 2, generatedAt: fixture.generatedAt, documents: [] });
+    else json(JSON.parse(readFileSync(new URL('./fixtures/' + file, import.meta.url), 'utf8')));
   } else if (url.pathname === '/amuwiki/') {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     // A focus/navigation stub, deliberately not a second graph implementation.

@@ -92,6 +92,8 @@ VITE_TURNSTILE_SITE_KEY=0x4AAAAAADzr-jSxSMZf9xcv
 
 storage와 위키 데이터 주소는 Variables로 정하지 않는다. 사이트는 지금 열린 블로그 주소(`blog.chaamu.net` 또는 `cha-amu.github.io`)의 `/storage/`와 `/amuwiki/`에서 읽는다. 다른 주소에서 읽으면 GitHub의 리디렉트 응답에 CORS 헤더가 없어 목록이 비기 때문이다.
 
+블로그는 `/amuwiki/wiki-index.json`에서 버전 2 목록을 읽는다. 위키 문서를 열면 같은 디렉터리의 `docs/<이름>.json`, 검색어가 있을 때만 `wiki-search.json`을 읽는다. 미리보기에서 `VITE_WIKI_INDEX_URL`을 바꿀 때는 세 파일 종류를 같은 디렉터리 구조로 제공한다.
+
 주의:
 
 - `VITE_`가 붙은 값은 브라우저 번들에 들어가므로 공개값만 넣는다.

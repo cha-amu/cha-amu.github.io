@@ -15,7 +15,7 @@ const storageBaseUrl = (import.meta.env.VITE_STORAGE_BASE_URL || `${blogOrigin}/
 export const config = {
   wikiBaseUrl: typeof window === 'undefined' ? DEFAULT_WIKI_BASE_URL : new URL('/wiki/', window.location.origin).href,
   wikiEmbedUrl: wikiBaseUrl(import.meta.env.VITE_WIKI_EMBED_URL || `${blogOrigin}/amuwiki/`),
-  wikiIndexUrl: safeWikiUrl(import.meta.env.VITE_WIKI_INDEX_URL) || `${blogOrigin}/amuwiki/wiki.json`,
+  wikiIndexUrl: safeWikiUrl(import.meta.env.VITE_WIKI_INDEX_URL) || `${blogOrigin}/amuwiki/wiki-index.json`,
   apiUrl: gatewayUrl,
   gatewayUrl,
   storageBaseUrl,

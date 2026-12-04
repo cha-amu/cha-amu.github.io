@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "generatedAt": "2026-10-07T00:00:00Z",
+  "documents": [
+    {
+      "id": "wiki-one",
+      "body": "공개 문서 첫머리\n\n## 상세\n\n공개 문서 검색 본문 needle",
+      "sources": [
+        {
+          "label": "Fixture source",
+          "url": "https://example.com/source"
+        }
+      ]
+    },
+    {
+      "id": "wiki-two",
+      "body": "독립된 검색 문서",
+      "sources": []
+    }
+  ]
+}

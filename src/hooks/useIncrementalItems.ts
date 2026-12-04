@@ -3,9 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 export function useIncrementalItems<T>(items: T[], batchSize: number) {
   const [visibleCount, setVisibleCount] = useState(batchSize);
 
-  useEffect(() => {
-    setVisibleCount(batchSize);
-  }, [items, batchSize]);
+  const reset = useCallback(() => setVisibleCount(batchSize), [batchSize]);
+  useEffect(reset, [items, reset]);
 
   const visibleItems = useMemo(() => items.slice(0, visibleCount), [items, visibleCount]);
   const shownCount = visibleItems.length;
@@ -28,6 +27,7 @@ export function useIncrementalItems<T>(items: T[], batchSize: number) {
     shownCount,
     totalCount: items.length,
     hasMore,
+    reset,
     loadMore,
     ensureVisible
   };

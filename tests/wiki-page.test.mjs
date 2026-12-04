@@ -39,28 +39,36 @@ try {
 }
 
 const document = (id, changes = {}) => ({
-  id, title: id, kind: 'concept', tags: [], body: '', links: [], sources: [], updated: '', ...changes
+  id, title: id, kind: 'concept', tags: [], lead: '', links: [], updated: '', ...changes
 });
-const index = (documents, resources = []) => ({ version: 1, generatedAt: '2026-10-07', documents, resources });
+const index = (documents, resources = []) => ({ version: 2, generatedAt: '2026-10-07', documents, resources });
 const resource = (kind, id, documentIds) => ({
   kind, id, documentIds, title: id, url: `https://cha-amu.github.io/${kind === 'post' ? 'posts' : 'archive'}/#${encodeURIComponent(id)}`
 });
 
 test('wiki search preserves public order and intersects the query with every selected tag', () => {
   const documents = [
-    document('typed', { title: 'TypeScript notes', tags: ['code', 'learning'], body: 'Narrowing types' }),
-    document('한국어 문서', { title: '독서', tags: ['learning'], body: '본문에만 있는 검색어' }),
-    document('source', { tags: ['code'], sources: [{ label: 'Original Evidence', url: 'https://example.com/reference' }] })
+    document('typed', { title: 'TypeScript notes', tags: ['code', 'learning'], lead: 'Narrowing types' }),
+    document('한국어 문서', { title: '독서', tags: ['learning'], lead: '첫머리' }),
+    document('source', { tags: ['code'] })
   ];
   const before = structuredClone(documents);
   const ids = (query, tags = []) => content.filterWikiDocuments(documents, query, tags).map((item) => item.id);
   assert.deepEqual(ids(''), ['typed', '한국어 문서', 'source']);
   assert.deepEqual(ids('  TYPESCRIPT  '), ['typed']);
   assert.deepEqual(ids('NARROWING'), ['typed']);
-  assert.deepEqual(ids('검색어'), ['한국어 문서']);
+  assert.deepEqual(ids('검색어'), []);
+  const bodies = new Map([
+    ['한국어 문서', { body: '첫머리\n\n## 상세\n본문에만 있는 검색어', sources: [] }],
+    ['source', { body: '', sources: [{ label: 'Original Evidence', url: 'https://example.com/reference' }] }]
+  ]);
+  assert.deepEqual(content.filterWikiDocuments(documents, '검색어', ['learning'], bodies), [documents[1]]);
   assert.deepEqual(ids('한국어 문서'), ['한국어 문서']);
-  assert.deepEqual(ids('original evidence'), ['source']);
-  assert.deepEqual(ids('example.com/reference'), ['source']);
+  assert.deepEqual(ids('original evidence'), []);
+  for (const q of ['original evidence', 'example.com/reference']) {
+    assert.deepEqual(content.filterWikiDocuments(documents, q, ['code'], bodies), [documents[2]]);
+    assert.deepEqual(content.filterWikiDocuments(documents, q, ['learning'], bodies), []);
+  }
   assert.deepEqual(ids('', ['code', 'learning']), ['typed']);
   assert.deepEqual(ids('evidence', ['learning']), []);
   assert.deepEqual(ids('', ['CODE']), []);
@@ -69,8 +77,8 @@ test('wiki search preserves public order and intersects the query with every sel
 
 test('only the validated public index supplies searchable documents and connected resources', () => {
   const parsed = publicWiki.parsePublicWikiIndex(index([
-    document('public', { body: 'Published needle', tags: ['shared'] }),
-    document('private', { body: 'Secret needle', private: true })
+    document('public', { lead: 'Published needle', tags: ['shared'] }),
+    document('private', { lead: 'Secret needle', private: true })
   ], [resource('post', 'visible', ['public']), { ...resource('post', 'hidden', ['public']), private: true }]));
   assert.ok(parsed);
   assert.deepEqual(content.filterWikiDocuments(parsed.documents, 'needle').map((item) => item.id), ['public']);
@@ -169,7 +177,7 @@ test('Markdown link resolution preserves fenced and inline code, images, and ord
 
 test('outgoing links, backlinks, and resource links follow explicit public edges only', () => {
   const data = index([
-    document('alpha', { tags: ['shared'], body: '[Mention](/wiki/#tag-only)', links: [
+    document('alpha', { tags: ['shared'], lead: '[Mention](/wiki/#tag-only)', links: [
       { target: 'doc:beta', type: 'uses' }, { target: 'beta', type: 'uses' },
       { target: 'beta', type: 'supports' }, { target: 'unknown', type: 'related' }
     ] }),
@@ -293,4 +301,17 @@ test('native wiki UI and global graph titles have Korean and English translation
   }
   assert.equal(i18n.translateFor('ko', 'nativewiki.kind.concept'), '개념');
   assert.equal(i18n.translateFor('en', 'nativewiki.kind.concept'), 'Concept');
+});
+
+test('offscreen selection precedes the visible batch; closing restores public order', () => {
+  const docs = Array.from({ length: 885 }, (_, i) => document(String(i)));
+  const batch = docs.slice(0, 10);
+  assert.deepEqual(content.wikiVisibleDocuments(batch, docs[700]), [docs[700], ...batch]);
+  assert.deepEqual(content.wikiVisibleDocuments(batch, docs[3]), batch);
+  assert.deepEqual(content.wikiVisibleDocuments(batch, null), batch);
+  // Loading further cards must not duplicate the pinned document when it joins the batch.
+  const expanded = content.wikiVisibleDocuments(docs, docs[700], true);
+  assert.equal(expanded[0], docs[700]);
+  assert.equal(new Set(expanded).size, docs.length);
+  assert.equal(expanded.length, docs.length);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { createPublicWikiClient } from '../api/publicWikiClient';
+import { createPublicWikiClient, type WikiFile } from '../api/publicWikiClient';
 import { config } from '../config';
 import { usePublicResource, type PublicResource } from '../stores/publicDataStore';
 import { wikiResourceKey } from '../utils/publicWiki';
@@ -13,6 +13,26 @@ export function usePublicWiki(enabled = true) {
     if (enabled) void client.load();
   }, [enabled]);
   return snapshot;
+}
+
+const idleFile = { status: 'idle' as const, data: null };
+const getIdle = () => idleFile;
+const subscribeIdle = () => () => {};
+
+function useWikiFile<T>(file: WikiFile<T> | null) {
+  const snapshot = useSyncExternalStore(file?.subscribe ?? subscribeIdle, file?.getSnapshot ?? getIdle);
+  useEffect(() => {
+    if (file?.getSnapshot().status === 'idle') void file.load();
+  }, [file]);
+  return { ...snapshot, retry: file?.load };
+}
+
+export function useWikiDocument(id: string) {
+  return useWikiFile(client.document(id));
+}
+
+export function useWikiSearch(query: string) {
+  return useWikiFile(query.trim() ? client.search() : null);
 }
 
 export interface VisibleWikiResources {

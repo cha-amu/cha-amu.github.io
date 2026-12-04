@@ -12,7 +12,7 @@ import { formatDate } from '../utils/date';
 import { buildSearchResults } from '../utils/search';
 import { useI18n } from '../i18n';
 import { config } from '../config';
-import { refreshPublicWiki, usePublicWiki } from '../hooks/usePublicWiki';
+import { refreshPublicWiki, usePublicWiki, useWikiSearch } from '../hooks/usePublicWiki';
 
 const POST_RESULTS_BATCH_SIZE = 10;
 const ARCHIVE_RESULTS_BATCH_SIZE = 24;
@@ -72,9 +72,11 @@ export function SearchPage() {
   const postsResource = usePublicResource('posts');
   const archiveResource = usePublicResource('archive');
   const wiki = usePublicWiki();
-  const isLoading = [postsResource.status, archiveResource.status, wiki.status]
+  const search = useWikiSearch(query);
+  const searching = Boolean(wiki.index && query.trim()) && (search.status === 'idle' || search.status === 'loading');
+  const isLoading = searching || [postsResource.status, archiveResource.status, wiki.status]
     .some((status) => status === 'loading' || status === 'idle') || postsResource.refreshing || archiveResource.refreshing;
-  const hasError = Boolean(postsResource.error || archiveResource.error || wiki.status === 'error');
+  const hasError = Boolean(postsResource.error || archiveResource.error || wiki.status === 'error' || search.status === 'error');
 
   const load = () => {
     void Promise.all([
@@ -90,8 +92,8 @@ export function SearchPage() {
   }, []);
 
   const results: SearchResult[] = useMemo(
-    () => buildSearchResults(postsResource.items, archiveResource.items, query, wiki.index?.documents, config.wikiBaseUrl),
-    [postsResource.items, archiveResource.items, query, wiki.index]
+    () => buildSearchResults(postsResource.items, archiveResource.items, query, wiki.index?.documents, config.wikiBaseUrl, search.data),
+    [postsResource.items, archiveResource.items, query, wiki.index, search.data]
   );
   const postResults = useMemo(() => results.filter((result) => result.type === 'post'), [results]);
   const archiveResults = useMemo(() => results.filter((result) => result.type === 'asset'), [results]);
@@ -115,6 +117,7 @@ export function SearchPage() {
       {isLoading ? <LoadingState label={t('search.refreshing')} /> : null}
       {postsResource.error ? <ErrorState message={t('search.sourceFailed', { source: t('nav.posts') })} onRetry={load} /> : null}
       {wiki.status === 'error' ? <ErrorState message={t('search.sourceFailed', { source: t('nav.wiki') })} onRetry={() => { void refreshPublicWiki(true); }} /> : null}
+      {search.status === 'error' ? <ErrorState message={t('search.sourceFailed', { source: t('nav.wiki') })} onRetry={search.retry} /> : null}
       {archiveResource.error ? <ErrorState message={t('search.sourceFailed', { source: t('nav.archive') })} onRetry={load} /> : null}
       {!isLoading && !hasError && query && !results.length ? <EmptyState label={t('search.empty')} /> : null}
       {results.length ? (

@@ -4,7 +4,8 @@ import {
   safeWikiUrl,
   type PublicWikiDocument,
   type PublicWikiIndex,
-  type PublicWikiResource
+  type PublicWikiResource,
+  type WikiSearchEntries
 } from './publicWiki';
 import { normalizeText } from './strings';
 import { renderMarkdown } from './markdown';
@@ -34,16 +35,24 @@ export function findWikiDocument(documents: readonly PublicWikiDocument[], id: s
 export function filterWikiDocuments(
   documents: readonly PublicWikiDocument[],
   query: string,
-  selectedTags: readonly string[] = []
+  selectedTags: readonly string[] = [],
+  entries?: WikiSearchEntries | null
 ): PublicWikiDocument[] {
   const normalizedQuery = normalizeText(query);
-  return documents.filter((document) => (
-    selectedTags.every((tag) => document.tags.includes(tag))
-    && (!normalizedQuery || [
-      document.id, document.title, document.body, ...document.tags,
-      ...document.sources.flatMap((source) => [source.label, source.url])
-    ].some((part) => normalizeText(part).includes(normalizedQuery)))
-  ));
+  return documents.filter((document) => {
+    if (!selectedTags.every((tag) => document.tags.includes(tag))) return false;
+    if (!normalizedQuery) return true;
+    const entry = entries?.get(document.id);
+    const matches = (text: string) => normalizeText(text).includes(normalizedQuery);
+    return [document.id, document.title, ...document.tags, entry?.body ?? document.lead].some(matches)
+      || entry?.sources.some((source) => matches(source.label) || matches(source.url));
+  });
+}
+
+// A deep link must not materialize every card preceding its target.
+export function wikiVisibleDocuments(visible: PublicWikiDocument[], selected: PublicWikiDocument | null, pinned = false) {
+  if (!selected || (!pinned && visible.includes(selected))) return visible;
+  return [selected, ...visible.filter((doc) => doc.id !== selected.id)];
 }
 
 export interface WikiResolvedLink {

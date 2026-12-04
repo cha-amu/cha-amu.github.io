@@ -3,11 +3,19 @@ export interface PublicWikiDocument {
   title: string;
   kind: 'concept' | 'project' | 'decision' | 'question';
   tags: string[];
-  body: string;
+  lead: string;
   links: { target: string; type: 'related' | 'uses' | 'supports' | 'supersedes' }[];
-  sources: { label: string; url: string }[];
   updated: string;
 }
+
+export interface PublicWikiDocumentFile {
+  version: 2;
+  id: string;
+  body: string;
+  sources: { label: string; url: string }[];
+}
+
+export type WikiSearchEntries = ReadonlyMap<string, Pick<PublicWikiDocumentFile, 'body' | 'sources'>>;
 
 export interface PublicWikiResource {
   kind: 'post' | 'asset';
@@ -18,7 +26,7 @@ export interface PublicWikiResource {
 }
 
 export interface PublicWikiIndex {
-  version: 1;
+  version: 2;
   generatedAt: string;
   documents: PublicWikiDocument[];
   resources: PublicWikiResource[];
@@ -26,7 +34,7 @@ export interface PublicWikiIndex {
 
 export const DEFAULT_WIKI_BASE_URL = 'https://blog.chaamu.net/wiki/';
 export const DEFAULT_WIKI_EMBED_URL = 'https://blog.chaamu.net/amuwiki/';
-export const DEFAULT_WIKI_INDEX_URL = 'https://blog.chaamu.net/amuwiki/wiki.json';
+export const DEFAULT_WIKI_INDEX_URL = 'https://blog.chaamu.net/amuwiki/wiki-index.json';
 const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -107,38 +115,32 @@ export function wikiGraphUrl(
 }
 
 function parseDocument(value: unknown): PublicWikiDocument | null {
-  if (!record(value) || !fields(value, ['id', 'title', 'kind', 'tags', 'body', 'links', 'sources', 'updated'])) return null;
+  if (!record(value) || !fields(value, ['id', 'title', 'kind', 'tags', 'lead', 'links', 'updated'])) return null;
   if (!isWikiDocumentId(value.id) || !shortText(value.title, 300)
-    || !['concept', 'project', 'decision', 'question'].includes(String(value.kind))
+    || typeof value.kind !== 'string' || !['concept', 'project', 'decision', 'question'].includes(value.kind)
     || !Array.isArray(value.tags) || value.tags.length > 100
     || !value.tags.every((tag) => shortText(tag, 100))
-    || typeof value.body !== 'string' || value.body.length > 1_000_000
-    || !Array.isArray(value.links) || !Array.isArray(value.sources)
+    || typeof value.lead !== 'string' || value.lead.length > 8_000
+    || !Array.isArray(value.links)
     || typeof value.updated !== 'string' || value.updated.length > 80) return null;
 
   const links: PublicWikiDocument['links'] = [];
   for (const link of value.links) {
     if (!record(link) || !fields(link, ['target', 'type']) || typeof link.target !== 'string'
       || !isWikiDocumentId(link.target.replace(/^doc:/, ''))
-      || !['related', 'uses', 'supports', 'supersedes'].includes(String(link.type))) continue;
+      || typeof link.type !== 'string' || !['related', 'uses', 'supports', 'supersedes'].includes(link.type)) continue;
     links.push({ target: link.target, type: link.type as PublicWikiDocument['links'][number]['type'] });
-  }
-  const sources: PublicWikiDocument['sources'] = [];
-  for (const source of value.sources) {
-    if (!record(source) || !fields(source, ['label', 'url']) || !shortText(source.label, 300)) continue;
-    const url = safeWikiUrl(source.url);
-    if (url) sources.push({ label: source.label.trim(), url });
   }
   return {
     id: value.id, title: value.title.trim(), kind: value.kind as PublicWikiDocument['kind'],
-    tags: [...new Set((value.tags as string[]).map((tag) => tag.trim()))], body: value.body,
-    links, sources, updated: Number.isFinite(Date.parse(value.updated)) ? value.updated : ''
+    tags: [...new Set((value.tags as string[]).map((tag) => tag.trim()))], lead: value.lead,
+    links, updated: Number.isFinite(Date.parse(value.updated)) ? value.updated : ''
   };
 }
 
 export function parsePublicWikiIndex(value: unknown): PublicWikiIndex | null {
   if (!record(value) || !fields(value, ['version', 'generatedAt', 'documents', 'resources'])
-    || value.version !== 1 || !shortText(value.generatedAt, 80)
+    || value.version !== 2 || !shortText(value.generatedAt, 80)
     || !Array.isArray(value.documents) || value.documents.length > 20_000
     || !Array.isArray(value.resources) || value.resources.length > 40_000) return null;
 
@@ -170,7 +172,49 @@ export function parsePublicWikiIndex(value: unknown): PublicWikiIndex | null {
       documentIds: [...new Set(candidate.documentIds.filter((id): id is string => isWikiDocumentId(id) && ids.has(id)))]
     });
   }
-  return { version: 1, generatedAt: value.generatedAt, documents, resources };
+  return { version: 2, generatedAt: value.generatedAt, documents, resources };
+}
+
+// Matches the publisher's src/domain/split.ts (UTF-8 bytes, never URL path segments).
+export function documentFileName(id: string): string {
+  return Array.from(new TextEncoder().encode(id), (byte) => {
+    const char = String.fromCharCode(byte);
+    return /[a-z0-9-]/.test(char) ? char : '~' + byte.toString(16).padStart(2, '0');
+  }).join('') + '.json';
+}
+
+function validBody(body: unknown): body is string {
+  return typeof body === 'string' && body.length <= 1_000_000;
+}
+
+function parseSources(values: unknown[]): PublicWikiDocumentFile['sources'] {
+  const sources: PublicWikiDocumentFile['sources'] = [];
+  for (const source of values) {
+    if (!record(source) || !fields(source, ['label', 'url']) || !shortText(source.label, 300)) continue;
+    const url = safeWikiUrl(source.url);
+    if (url) sources.push({ label: source.label.trim(), url });
+  }
+  return sources;
+}
+
+export function parseWikiDocumentFile(value: unknown, id: string): PublicWikiDocumentFile | null {
+  if (!record(value) || !fields(value, ['version', 'id', 'body', 'sources']) || value.version !== 2
+    || !isWikiDocumentId(id) || value.id !== id || !validBody(value.body) || !Array.isArray(value.sources)) return null;
+  return { version: 2, id, body: value.body, sources: parseSources(value.sources) };
+}
+
+export function parseWikiSearch(value: unknown, index: PublicWikiIndex): WikiSearchEntries | null {
+  if (!record(value) || !fields(value, ['version', 'generatedAt', 'documents']) || value.version !== 2
+    || !shortText(value.generatedAt, 80) || !Array.isArray(value.documents) || value.documents.length > 20_000) return null;
+  // Publications can change between requests. Only enrich IDs in the reader's list.
+  const ids = new Set(index.documents.map((doc) => doc.id));
+  const entries = new Map<string, Pick<PublicWikiDocumentFile, 'body' | 'sources'>>();
+  for (const doc of value.documents) {
+    if (!record(doc) || !fields(doc, ['id', 'body', 'sources']) || typeof doc.id !== 'string'
+      || !validBody(doc.body) || !Array.isArray(doc.sources) || !ids.delete(doc.id)) continue;
+    entries.set(doc.id, { body: doc.body, sources: parseSources(doc.sources) });
+  }
+  return entries;
 }
 
 export function connectedWikiResource(index: PublicWikiIndex | null, kind: PublicWikiResource['kind'], id: string) {

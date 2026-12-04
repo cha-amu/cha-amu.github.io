@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "wiki-one",
+  "body": "공개 문서 첫머리\n\n## 상세\n\n공개 문서 검색 본문 needle",
+  "sources": [
+    {
+      "label": "Fixture source",
+      "url": "https://example.com/source"
+    }
+  ]
+}

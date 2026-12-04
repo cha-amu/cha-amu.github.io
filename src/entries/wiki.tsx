@@ -9,7 +9,7 @@ import { TagFilterPanel, countTagOptions } from '../components/TagFilterPanel';
 import { TagList } from '../components/TagList';
 import { WikiGraph } from '../components/WikiGraph';
 import { useIncrementalItems } from '../hooks/useIncrementalItems';
-import { refreshPublicWiki, usePublicWiki, useVisibleWikiResources } from '../hooks/usePublicWiki';
+import { refreshPublicWiki, usePublicWiki, useWikiDocument, useWikiSearch, useVisibleWikiResources } from '../hooks/usePublicWiki';
 import { useI18n } from '../i18n';
 import { formatDate } from '../utils/date';
 import { wikiResourceKey, type PublicWikiDocument, type PublicWikiIndex } from '../utils/publicWiki';
@@ -25,6 +25,7 @@ import {
   wikiDocumentRelations,
   wikiExcerpt,
   wikiResourceUrl,
+  wikiVisibleDocuments,
   type WikiDocumentConnection
 } from '../utils/wikiContent';
 import '../styles/wiki.css';
@@ -56,8 +57,9 @@ function DocumentConnections({ title, connections }: { title: string; connection
   );
 }
 
-function WikiDocumentBody({ document, index, resolveLink, visibleResourceKeys }: {
+function WikiDocumentBody({ document, detail, index, resolveLink, visibleResourceKeys }: {
   document: PublicWikiDocument;
+  detail: ReturnType<typeof useWikiDocument>;
   index: PublicWikiIndex;
   resolveLink: ReturnType<typeof createWikiLinkResolver>;
   /** Posts/assets the blog shows now; null while the blog's lists load. */
@@ -65,7 +67,7 @@ function WikiDocumentBody({ document, index, resolveLink, visibleResourceKeys }:
 }) {
   const { t } = useI18n();
   const relations = useMemo(() => wikiDocumentRelations(index, document.id), [document.id, index]);
-  const sources = document.sources.flatMap((source) => {
+  const sources = (detail.data?.sources ?? []).flatMap((source) => {
     const link = resolveLink(source.url);
     return link ? [{ label: source.label, ...link }] : [];
   });
@@ -78,7 +80,9 @@ function WikiDocumentBody({ document, index, resolveLink, visibleResourceKeys }:
 
   return (
     <>
-      <MarkdownView markdown={document.body} resolveLink={resolveLink} />
+      {detail.data ? <MarkdownView markdown={detail.data.body} resolveLink={resolveLink} />
+        : detail.status === 'error' ? <ErrorState message={t('nativewiki.failed')} onRetry={detail.retry} />
+        : <LoadingState />}
       {hasRelations ? (
         <div className="native-wiki-relations">
           <DocumentConnections title={t('nativewiki.outgoing')} connections={relations.outgoing} />
@@ -128,7 +132,17 @@ export function WikiPage() {
   const [scrollRequest, setScrollRequest] = useState(0);
   const [query, setQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const filteredDocuments = useMemo(() => filterWikiDocuments(documents, query, selectedTags), [documents, locale, query, selectedTags]);
+  const search = useWikiSearch(query);
+  const searching = Boolean(query.trim()) && (search.status === 'idle' || search.status === 'loading');
+  const detail = useWikiDocument(selectedId);
+  // The open card already knows its body and sources while the search file loads.
+  const knownEntries = useMemo(() => search.data ?? (detail.data ? new Map([[detail.data.id, detail.data]]) : null),
+    [search.data, detail.data]);
+  const searchEntries = query.trim() ? knownEntries : null;
+  const filteredDocuments = useMemo(
+    () => filterWikiDocuments(documents, query, selectedTags, searchEntries),
+    [documents, locale, query, selectedTags, searchEntries]
+  );
   const selectedDoc = useMemo(() => findWikiDocument(filteredDocuments, selectedId), [filteredDocuments, selectedId]);
   const requestedDoc = useMemo(() => findWikiDocument(documents, selectedId), [documents, selectedId]);
   const tagOptions = useMemo(() => countTagOptions(documents, locale), [documents, locale]);
@@ -137,14 +151,21 @@ export function WikiPage() {
     [documents, wiki.index, visibleResourceKeys]
   );
   const {
-    visibleItems: visibleDocuments,
-    shownCount,
+    visibleItems: batch,
+    shownCount: batchCount,
     totalCount,
-    hasMore,
-    loadMore,
-    ensureVisible
+    reset: resetBatch,
+    loadMore
   } = useIncrementalItems(filteredDocuments, WIKI_BATCH_SIZE);
-  const selectedIndex = filteredDocuments.findIndex((document) => document.id === selectedId);
+  const pinned = useRef('');
+  const visibleDocuments = useMemo(() => wikiVisibleDocuments(batch, selectedDoc, pinned.current === selectedDoc?.id), [batch, selectedDoc]);
+  useLayoutEffect(() => {
+    pinned.current = visibleDocuments !== batch && selectedDoc ? selectedDoc.id : '';
+  }, [visibleDocuments, batch, selectedDoc]);
+
+  // The pinned card may already account for an item in the next batch.
+  const nextBatch = filteredDocuments.slice(batchCount, batchCount + WIKI_BATCH_SIZE);
+  const newCardCount = nextBatch.filter((doc) => doc.id !== selectedDoc?.id).length;
 
   const requestDocumentScroll = useCallback((id: string) => {
     pendingScroll.current = id;
@@ -156,6 +177,11 @@ export function WikiPage() {
       const hash = window.location.hash;
       const id = wikiDocumentIdFromHash(hash);
       initialSelectionApplied.current = true;
+      if (id && !findWikiDocument(visibleDocuments, id)) {
+        // Remember what was visible before clearing filters for this navigation.
+        pinned.current = id;
+        resetBatch();
+      }
       setSelectedHash(hash);
       // A body/graph link or history entry must reveal its target even when the
       // previous document was found using a different search or tag filter.
@@ -171,7 +197,7 @@ export function WikiPage() {
       window.removeEventListener('hashchange', syncHash);
       window.removeEventListener('popstate', syncHash);
     };
-  }, [filteredDocuments, requestDocumentScroll]);
+  }, [filteredDocuments, visibleDocuments, requestDocumentScroll, resetBatch]);
 
   useEffect(() => {
     if (initialSelectionApplied.current || !documents[0]) return;
@@ -180,10 +206,6 @@ export function WikiPage() {
     // or scrolling away from the list's initial position.
     setSelectedHash(`#${encodeURIComponent(documents[0].id)}`);
   }, [documents]);
-
-  useEffect(() => {
-    ensureVisible(selectedIndex);
-  }, [ensureVisible, filteredDocuments, selectedIndex]);
 
   useLayoutEffect(() => {
     const id = pendingScroll.current;
@@ -198,17 +220,23 @@ export function WikiPage() {
 
   useEffect(() => () => stopEntryScroll.current?.(), []);
 
-  const closeDocument = () => {
+  const closeDocument = useCallback(() => {
     pendingScroll.current = '';
     stopEntryScroll.current?.();
     setSelectedHash('');
     navigateTo(`${NATIVE_WIKI_PATH}${window.location.search}`);
-  };
+  }, []);
+
+  // A delayed detail or search response can settle a pending filter.
+  useEffect(() => {
+    if (requestedDoc && !selectedDoc && knownEntries) closeDocument();
+  }, [requestedDoc, selectedDoc, knownEntries, closeDocument]);
 
   const updateFilters = (nextQuery: string, nextTags: string[]) => {
     setQuery(nextQuery);
     setSelectedTags(nextTags);
-    if (selectedHash && (!requestedDoc || !filterWikiDocuments([requestedDoc], nextQuery, nextTags).length)) closeDocument();
+    if (selectedHash && (!requestedDoc || !nextTags.every((tag) => requestedDoc.tags.includes(tag))
+      || (knownEntries && !filterWikiDocuments([requestedDoc], nextQuery, nextTags, knownEntries).length))) closeDocument();
   };
 
   const toggleTag = (tag: string) => {
@@ -227,7 +255,7 @@ export function WikiPage() {
             query={query}
             placeholder={t('nativewiki.searchPlaceholder')}
             queryLabel={t('nativewiki.searchQuery')}
-            shownCount={shownCount}
+            shownCount={visibleDocuments.length}
             totalCount={totalCount}
             filtered={Boolean(query.trim() || selectedTags.length)}
             onQueryChange={(value) => updateFilters(value, selectedTags)}
@@ -241,6 +269,8 @@ export function WikiPage() {
                   <a href={NATIVE_WIKI_PATH}>{t('nativewiki.backToList')}</a>
                 </div>
               ) : null}
+              {searching ? <LoadingState label={t('search.refreshing')} /> : null}
+              {search.status === 'error' ? <ErrorState message={t('search.sourceFailed', { source: t('nav.wiki') })} onRetry={search.retry} /> : null}
               {visibleDocuments.map((document) => {
                 const expanded = selectedDoc?.id === document.id;
                 const titleId = `native-wiki-title-${encodeURIComponent(document.id)}`;
@@ -266,7 +296,7 @@ export function WikiPage() {
                     >
                       <h2 id={titleId}>{document.title}</h2>
                       {/* The opened body starts with the same paragraph the summary would repeat. */}
-                      {expanded ? null : <WikiDocumentExcerpt body={document.body} resolveLink={resolveLink} />}
+                      {expanded ? null : <WikiDocumentExcerpt body={document.lead} resolveLink={resolveLink} />}
                       <TagList tags={document.tags} />
                       <p className="meta">
                         {t(`nativewiki.kind.${document.kind}`)}
@@ -275,16 +305,16 @@ export function WikiPage() {
                     </a>
                     {expanded ? (
                       <div className="post-entry__body" id={bodyId}>
-                        <WikiDocumentBody document={document} index={wiki.index!} resolveLink={resolveLink} visibleResourceKeys={visibleResourceKeys} />
+                        <WikiDocumentBody document={document} detail={detail} index={wiki.index!} resolveLink={resolveLink} visibleResourceKeys={visibleResourceKeys} />
                       </div>
                     ) : null}
                   </article>
                 );
               })}
-              {!filteredDocuments.length ? <EmptyState label={t(documents.length ? 'nativewiki.noMatch' : 'nativewiki.empty')} action={documents.length && query.trim() ? <SiteSearchLink query={query} /> : undefined} /> : null}
+              {!filteredDocuments.length && !searching && search.status !== 'error' ? <EmptyState label={t(documents.length ? 'nativewiki.noMatch' : 'nativewiki.empty')} action={documents.length && query.trim() ? <SiteSearchLink query={query} /> : undefined} /> : null}
               <IncrementalLoadMore
-                hasMore={hasMore}
-                label={t('nativewiki.loadMore', { count: Math.min(WIKI_BATCH_SIZE, totalCount - shownCount) })}
+                hasMore={visibleDocuments.length < totalCount}
+                label={t('nativewiki.loadMore', { count: newCardCount })}
                 onLoadMore={loadMore}
               />
             </section>
