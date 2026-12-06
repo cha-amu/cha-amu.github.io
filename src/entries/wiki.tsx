@@ -25,6 +25,7 @@ import {
   wikiDocumentRelations,
   wikiExcerpt,
   wikiResourceUrl,
+  wikiHomeFirst,
   wikiVisibleDocuments,
   type WikiDocumentConnection
 } from '../utils/wikiContent';
@@ -139,9 +140,12 @@ export function WikiPage() {
   const knownEntries = useMemo(() => search.data ?? (detail.data ? new Map([[detail.data.id, detail.data]]) : null),
     [search.data, detail.data]);
   const searchEntries = query.trim() ? knownEntries : null;
+  // A search or a tag lists its matches as they come; only the whole list starts with the wiki's introduction.
+  const listedDocuments = useMemo(() => wikiHomeFirst(documents), [documents]);
+  const unfiltered = !query.trim() && !selectedTags.length;
   const filteredDocuments = useMemo(
-    () => filterWikiDocuments(documents, query, selectedTags, searchEntries),
-    [documents, locale, query, selectedTags, searchEntries]
+    () => filterWikiDocuments(unfiltered ? listedDocuments : documents, query, selectedTags, searchEntries),
+    [documents, listedDocuments, unfiltered, locale, query, selectedTags, searchEntries]
   );
   const selectedDoc = useMemo(() => findWikiDocument(filteredDocuments, selectedId), [filteredDocuments, selectedId]);
   const requestedDoc = useMemo(() => findWikiDocument(documents, selectedId), [documents, selectedId]);
@@ -200,12 +204,12 @@ export function WikiPage() {
   }, [filteredDocuments, visibleDocuments, requestDocumentScroll, resetBatch]);
 
   useEffect(() => {
-    if (initialSelectionApplied.current || !documents[0]) return;
+    if (initialSelectionApplied.current || !listedDocuments[0]) return;
     initialSelectionApplied.current = true;
     // Match PostsPage: open the first document without adding a history entry
     // or scrolling away from the list's initial position.
-    setSelectedHash(`#${encodeURIComponent(documents[0].id)}`);
-  }, [documents]);
+    setSelectedHash(`#${encodeURIComponent(listedDocuments[0].id)}`);
+  }, [listedDocuments]);
 
   useLayoutEffect(() => {
     const id = pendingScroll.current;

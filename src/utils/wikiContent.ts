@@ -55,6 +55,14 @@ export function wikiVisibleDocuments(visible: PublicWikiDocument[], selected: Pu
   return [selected, ...visible.filter((doc) => doc.id !== selected.id)];
 }
 
+/** The wiki's own introduction: it leads the unfiltered list and opens first, as a wiki's main page does. */
+export const WIKI_HOME_ID = 'amuwiki';
+
+export function wikiHomeFirst(documents: readonly PublicWikiDocument[]): readonly PublicWikiDocument[] {
+  const index = documents.findIndex((document) => document.id === WIKI_HOME_ID);
+  return index > 0 ? [documents[index], ...documents.slice(0, index), ...documents.slice(index + 1)] : documents;
+}
+
 export interface WikiResolvedLink {
   href: string;
   target?: '_self' | '_blank';
