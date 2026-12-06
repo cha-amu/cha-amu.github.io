@@ -63,6 +63,28 @@ export function wikiHomeFirst(documents: readonly PublicWikiDocument[]): readonl
   return index > 0 ? [documents[index], ...documents.slice(0, index), ...documents.slice(index + 1)] : documents;
 }
 
+export type WikiSortMode = 'latest' | 'oldest' | 'name';
+
+/** As the archive sorts: by the day a document last changed, then by title; or by title alone. Undated documents go last. */
+export function sortWikiDocuments(documents: readonly PublicWikiDocument[], mode: WikiSortMode, locale: string): PublicWikiDocument[] {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  const byTitle = (a: PublicWikiDocument, b: PublicWikiDocument) =>
+    collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const times = new Map(documents.map((document) => {
+    const time = Date.parse(document.updated);
+    return [document.id, Number.isFinite(time) ? time : null] as const;
+  }));
+  return [...documents].sort((a, b) => {
+    if (mode === 'name') return byTitle(a, b);
+    const aTime = times.get(a.id) ?? null;
+    const bTime = times.get(b.id) ?? null;
+    if (aTime === null && bTime === null) return byTitle(a, b);
+    if (aTime === null) return 1;
+    if (bTime === null) return -1;
+    return (mode === 'latest' ? bTime - aTime : aTime - bTime) || byTitle(a, b);
+  });
+}
+
 export interface WikiResolvedLink {
   href: string;
   target?: '_self' | '_blank';

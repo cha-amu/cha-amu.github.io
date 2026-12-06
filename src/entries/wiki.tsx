@@ -25,8 +25,10 @@ import {
   wikiDocumentRelations,
   wikiExcerpt,
   wikiResourceUrl,
+  sortWikiDocuments,
   wikiHomeFirst,
   wikiVisibleDocuments,
+  type WikiSortMode,
   type WikiDocumentConnection
 } from '../utils/wikiContent';
 import '../styles/wiki.css';
@@ -133,6 +135,7 @@ export function WikiPage() {
   const [scrollRequest, setScrollRequest] = useState(0);
   const [query, setQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [sortMode, setSortMode] = useState<WikiSortMode>('latest');
   const search = useWikiSearch(query);
   const searching = Boolean(query.trim()) && (search.status === 'idle' || search.status === 'loading');
   const detail = useWikiDocument(selectedId);
@@ -140,12 +143,13 @@ export function WikiPage() {
   const knownEntries = useMemo(() => search.data ?? (detail.data ? new Map([[detail.data.id, detail.data]]) : null),
     [search.data, detail.data]);
   const searchEntries = query.trim() ? knownEntries : null;
-  // A search or a tag lists its matches as they come; only the whole list starts with the wiki's introduction.
-  const listedDocuments = useMemo(() => wikiHomeFirst(documents), [documents]);
+  const sortedDocuments = useMemo(() => sortWikiDocuments(documents, sortMode, locale), [documents, sortMode, locale]);
+  // A search or a tag lists its matches in the chosen order; only the whole list starts with the wiki's introduction.
+  const listedDocuments = useMemo(() => wikiHomeFirst(sortedDocuments), [sortedDocuments]);
   const unfiltered = !query.trim() && !selectedTags.length;
   const filteredDocuments = useMemo(
-    () => filterWikiDocuments(unfiltered ? listedDocuments : documents, query, selectedTags, searchEntries),
-    [documents, listedDocuments, unfiltered, locale, query, selectedTags, searchEntries]
+    () => filterWikiDocuments(unfiltered ? listedDocuments : sortedDocuments, query, selectedTags, searchEntries),
+    [sortedDocuments, listedDocuments, unfiltered, query, selectedTags, searchEntries]
   );
   const selectedDoc = useMemo(() => findWikiDocument(filteredDocuments, selectedId), [filteredDocuments, selectedId]);
   const requestedDoc = useMemo(() => findWikiDocument(documents, selectedId), [documents, selectedId]);
@@ -255,7 +259,7 @@ export function WikiPage() {
       {wiki.status === 'ready' && wiki.index ? (
         <>
           <ContentFilterBar
-            label={t('nativewiki.search')}
+            label={t('nativewiki.controls')}
             query={query}
             placeholder={t('nativewiki.searchPlaceholder')}
             queryLabel={t('nativewiki.searchQuery')}
@@ -264,7 +268,16 @@ export function WikiPage() {
             filtered={Boolean(query.trim() || selectedTags.length)}
             onQueryChange={(value) => updateFilters(value, selectedTags)}
             onReset={() => updateFilters('', [])}
-          />
+          >
+            <label className="list-sort">
+              <span className="sr-only">{t('nativewiki.sort')}</span>
+              <select value={sortMode} onChange={(event) => setSortMode(event.target.value as WikiSortMode)} aria-label={t('nativewiki.sort')}>
+                <option value="latest">{t('nativewiki.sortLatest')}</option>
+                <option value="oldest">{t('nativewiki.sortOldest')}</option>
+                <option value="name">{t('nativewiki.sortName')}</option>
+              </select>
+            </label>
+          </ContentFilterBar>
           <div className="tagged-layout">
             <section className="post-flow tagged-main" aria-label={t('nativewiki.list')}>
               {selectedHash.length > 1 && !requestedDoc && documents.length ? (

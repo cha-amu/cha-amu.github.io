@@ -184,7 +184,7 @@ export function ArchivePage() {
         onQueryChange={setQuery}
         onReset={resetFilters}
       >
-        <label className="archive-sort">
+        <label className="list-sort">
           <span className="sr-only">{t('archive.sort')}</span>
           <select value={sortMode} onChange={(event) => setSortMode(event.target.value as ArchiveSortMode)} aria-label={t('archive.sort')}>
             <option value="latest">{t('archive.sortLatest')}</option>

@@ -670,16 +670,16 @@ img {
 }
 
 .content-filter-bar input:focus-visible,
-.archive-sort select:focus-visible {
+.list-sort select:focus-visible {
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-.archive-sort {
+.list-sort {
   display: inline-flex;
 }
 
-.archive-sort select {
+.list-sort select {
   min-width: 7rem;
   height: var(--control-height);
   border: 2px solid var(--color-ink);
@@ -695,8 +695,8 @@ img {
   cursor: pointer;
 }
 
-.archive-sort select:hover,
-.archive-sort select:focus-visible {
+.list-sort select:hover,
+.list-sort select:focus-visible {
   background-color: var(--color-soft-primary);
 }
 
