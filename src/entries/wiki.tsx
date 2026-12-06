@@ -144,7 +144,8 @@ export function WikiPage() {
     [search.data, detail.data]);
   const searchEntries = query.trim() ? knownEntries : null;
   const sortedDocuments = useMemo(() => sortWikiDocuments(documents, sortMode, locale), [documents, sortMode, locale]);
-  // A search or a tag lists its matches in the chosen order; only the whole list starts with the wiki's introduction.
+  // A search lists its closer matches first, each kind in the chosen order; a tag keeps the chosen
+  // order. Only the whole list starts with the wiki's introduction.
   const listedDocuments = useMemo(() => wikiHomeFirst(sortedDocuments), [sortedDocuments]);
   const unfiltered = !query.trim() && !selectedTags.length;
   const filteredDocuments = useMemo(
@@ -166,7 +167,10 @@ export function WikiPage() {
     loadMore
   } = useIncrementalItems(filteredDocuments, WIKI_BATCH_SIZE);
   const pinned = useRef('');
-  const visibleDocuments = useMemo(() => wikiVisibleDocuments(batch, selectedDoc, pinned.current === selectedDoc?.id), [batch, selectedDoc]);
+  const visibleDocuments = useMemo(
+    () => wikiVisibleDocuments(batch, selectedDoc, pinned.current === selectedDoc?.id, !unfiltered),
+    [batch, selectedDoc, unfiltered]
+  );
   useLayoutEffect(() => {
     pinned.current = visibleDocuments !== batch && selectedDoc ? selectedDoc.id : '';
   }, [visibleDocuments, batch, selectedDoc]);
@@ -243,6 +247,8 @@ export function WikiPage() {
   const updateFilters = (nextQuery: string, nextTags: string[]) => {
     setQuery(nextQuery);
     setSelectedTags(nextTags);
+    // A search or a tag lists its own order: the open document is no longer held at the top.
+    pinned.current = '';
     if (selectedHash && (!requestedDoc || !nextTags.every((tag) => requestedDoc.tags.includes(tag))
       || (knownEntries && !filterWikiDocuments([requestedDoc], nextQuery, nextTags, knownEntries).length))) closeDocument();
   };

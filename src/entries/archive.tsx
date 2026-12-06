@@ -14,6 +14,7 @@ import { refreshArchive, usePublicResource } from '../stores/publicDataStore';
 import type { ArchiveAsset } from '../types';
 import { navigateTo, readHashId } from '../utils/router';
 import { normalizeText } from '../utils/strings';
+import { rankBySearch } from '../utils/searchRank';
 
 const ARCHIVE_BATCH_SIZE = 24;
 type ArchiveSortMode = 'latest' | 'oldest' | 'name';
@@ -85,7 +86,7 @@ export function ArchivePage() {
         .some((part) => normalizeText(part).includes(q));
       return tagOk && queryOk;
     });
-    return sortAssets(matchingAssets, sortMode, locale);
+    return rankBySearch(sortAssets(matchingAssets, sortMode, locale), query, (asset) => asset.title, (asset) => asset.tags);
   }, [assets, locale, query, selectedTags, sortMode]);
   const {
     visibleItems: visibleAssets,

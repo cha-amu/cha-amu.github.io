@@ -17,6 +17,7 @@ import { postTimestamp } from '../utils/postTimestamp';
 import { scrollToEntry } from '../utils/scrollToEntry';
 import { navigateTo, readHashId } from '../utils/router';
 import { excerpt, normalizeText } from '../utils/strings';
+import { rankBySearch } from '../utils/searchRank';
 
 const POSTS_BATCH_SIZE = 10;
 
@@ -104,12 +105,13 @@ export function PostsPage() {
   const tagOptions = useMemo(() => countTagOptions(posts, locale), [locale, posts]);
   const filteredPosts = useMemo(() => {
     const q = normalizeText(query);
-    return posts.filter((post) => {
+    const matchingPosts = posts.filter((post) => {
       const tagOk = selectedTags.length === 0 || selectedTags.every((tag) => post.tags.includes(tag));
       const queryOk = !q || [post.title, post.excerpt || '', post.body, ...post.tags]
         .some((part) => normalizeText(part).includes(q));
       return tagOk && queryOk;
     });
+    return rankBySearch(matchingPosts, query, (post) => post.title, (post) => post.tags);
   }, [posts, query, selectedTags]);
   const selectedPost = useMemo(() => filteredPosts.find((post) => post.id === selectedId) || null, [filteredPosts, selectedId]);
   const {

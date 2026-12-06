@@ -8,6 +8,7 @@ import {
   type WikiSearchEntries
 } from './publicWiki';
 import { normalizeText } from './strings';
+import { rankBySearch } from './searchRank';
 import { renderMarkdown } from './markdown';
 import { isBlogOrigin, PRIMARY_BLOG_ORIGIN } from './blogOrigins';
 
@@ -39,7 +40,7 @@ export function filterWikiDocuments(
   entries?: WikiSearchEntries | null
 ): PublicWikiDocument[] {
   const normalizedQuery = normalizeText(query);
-  return documents.filter((document) => {
+  const matches = documents.filter((document) => {
     if (!selectedTags.every((tag) => document.tags.includes(tag))) return false;
     if (!normalizedQuery) return true;
     const entry = entries?.get(document.id);
@@ -47,11 +48,13 @@ export function filterWikiDocuments(
     return [document.id, document.title, ...document.tags, entry?.body ?? document.lead].some(matches)
       || entry?.sources.some((source) => matches(source.label) || matches(source.url));
   });
+  return rankBySearch(matches, query, (document) => document.title, (document) => document.tags);
 }
 
-// A deep link must not materialize every card preceding its target.
-export function wikiVisibleDocuments(visible: PublicWikiDocument[], selected: PublicWikiDocument | null, pinned = false) {
-  if (!selected || (!pinned && visible.includes(selected))) return visible;
+// A deep link must not materialize every card preceding its target. A search or a tag lists its
+// matches in their own order (filtered): there only a document opened by a link is brought up.
+export function wikiVisibleDocuments(visible: PublicWikiDocument[], selected: PublicWikiDocument | null, pinned = false, filtered = false) {
+  if (!selected || (!pinned && (filtered || visible.includes(selected)))) return visible;
   return [selected, ...visible.filter((doc) => doc.id !== selected.id)];
 }
 

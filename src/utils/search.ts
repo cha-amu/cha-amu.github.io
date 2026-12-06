@@ -1,6 +1,7 @@
 import type { ArchiveAsset, Post, SearchResult } from '../types';
 import { postTimestamp } from './postTimestamp';
 import { normalizeText } from './strings';
+import { rankBySearch } from './searchRank';
 import { DEFAULT_WIKI_BASE_URL, wikiDocumentUrl, type PublicWikiDocument, type WikiSearchEntries } from './publicWiki';
 
 const SEARCH_SNIPPET_LENGTH = 180;
@@ -35,17 +36,39 @@ function matchedSnippet(values: unknown[], query: string, fallbackValues: unknow
   return fallbackSnippet(fallbackValues);
 }
 
+function resultTime(result: SearchResult): number | null {
+  const time = Date.parse(result.date || '');
+  return Number.isFinite(time) ? time : null;
+}
+
+/** As the lists are sorted by default: latest first, the same day by title, undated last; closer matches before all of these. */
+function rankResults(results: SearchResult[], query: string): SearchResult[] {
+  const latestFirst = [...results].sort((a, b) => {
+    const aTime = resultTime(a);
+    const bTime = resultTime(b);
+    if (aTime !== bTime) {
+      if (aTime === null) return 1;
+      if (bTime === null) return -1;
+      return bTime - aTime;
+    }
+    return a.title.localeCompare(b.title);
+  });
+  return rankBySearch(latestFirst, query, (result) => result.title, (result) => result.tags);
+}
+
 export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query: string, documents: PublicWikiDocument[] = [], wikiBaseUrl = DEFAULT_WIKI_BASE_URL, entries?: WikiSearchEntries | null): SearchResult[] {
   const q = normalizeText(query);
   if (!q) return [];
 
-  const results: SearchResult[] = [];
+  const postResults: SearchResult[] = [];
+  const assetResults: SearchResult[] = [];
+  const wikiResults: SearchResult[] = [];
   const matches = (parts: string[]) => parts.some((part) => normalizeText(part).includes(q));
 
   for (const post of posts) {
     const parts = [post.title, post.excerpt || '', post.body, ...post.tags];
     if (matches(parts)) {
-      results.push({
+      postResults.push({
         id: post.id,
         type: 'post',
         title: post.title,
@@ -60,7 +83,7 @@ export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query:
   for (const asset of assets) {
     const parts = [asset.title, asset.description || '', asset.fileName, asset.path, ...asset.tags];
     if (matches(parts)) {
-      results.push({
+      assetResults.push({
         id: asset.id,
         type: 'asset',
         title: asset.title,
@@ -79,7 +102,7 @@ export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query:
     const entry = entries?.get(document.id);
     const body = entry?.body ?? document.lead;
     if (!matches([document.title, body, ...document.tags]) && !entry?.sources.some((source) => matches([source.label]))) continue;
-    results.push({
+    wikiResults.push({
       id: document.id,
       type: 'wiki',
       title: document.title,
@@ -89,5 +112,6 @@ export function buildSearchResults(posts: Post[], assets: ArchiveAsset[], query:
       date: document.updated || undefined
     });
   }
-  return results;
+  // The page lists posts, assets and documents apart, each closest match first.
+  return [...rankResults(postResults, q), ...rankResults(assetResults, q), ...rankResults(wikiResults, q)];
 }

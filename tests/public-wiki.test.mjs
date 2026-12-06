@@ -244,7 +244,7 @@ test('integrated search retains posts/assets and links wiki matches to the blog 
   const assets = [{ id: 'asset', title: 'Fixture asset', path: 'asset.png', fileName: 'asset.png', tags: [] }];
   const results = search.buildSearchResults(posts, assets, 'fixture', index.documents, 'http://localhost:5186/wiki/');
   assert.deepEqual(results.map((result) => result.type), ['post', 'asset', 'wiki', 'wiki']);
-  assert.equal(results[2].href, 'http://localhost:5186/wiki/#wiki-one');
+  assert.equal(results.find((result) => result.id === 'wiki-one').href, 'http://localhost:5186/wiki/#wiki-one');
   const searchFile = JSON.parse(readFileSync(join(root, 'tests/fixtures/wiki-search.json'), 'utf8'));
   const bodies = wiki.parseWikiSearch(searchFile, index);
   assert.deepEqual(search.buildSearchResults([], [], 'needle', index.documents), []);
@@ -257,6 +257,12 @@ test('integrated search retains posts/assets and links wiki matches to the blog 
   assert.doesNotMatch(sourceMatch.excerpt, /Fixture source/);
   assert.deepEqual(search.buildSearchResults([], [], 'example.com/source', index.documents, undefined, bodies), []);
   assert.equal(search.buildSearchResults(posts, assets, '', index.documents).length, 0);
+  const ranked = search.buildSearchResults([
+    { id: 'mention', title: 'Notes', body: 'about tunneling', tags: [], createdAt: '2026-12-05' },
+    { id: 'older-mention', title: 'Other notes', body: 'tunneling again', tags: [], createdAt: '2026-11-01' },
+    { id: 'named', title: 'Tunneling', body: '', tags: [], createdAt: '2026-12-01' }
+  ], [], 'Tunneling');
+  assert.deepEqual(ranked.map((result) => result.id), ['named', 'mention', 'older-mention']);
 });
 
 test('wiki controls and search states have Korean and English translations', () => {

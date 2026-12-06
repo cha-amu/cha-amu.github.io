@@ -75,6 +75,23 @@ test('wiki search preserves public order and intersects the query with every sel
   assert.deepEqual(documents, before);
 });
 
+test('a wiki search lists the document named by the query before newer ones that only mention it', () => {
+  const documents = content.sortWikiDocuments([
+    document('ccd', { title: '연속 충돌 검사', tags: ['물리 엔진'], lead: '터널링을 막는 검사', updated: '2026-12-04' }),
+    document('physics-tunneling', { title: '터널링 (물리 엔진)', tags: ['물리 엔진'], lead: '터널링은…', updated: '2026-12-03' }),
+    document('tunneling-test', { title: '터널링 시험', updated: '2026-11-01' }),
+    document('thin-wall', { title: '얇은 벽 터널링', updated: '2026-12-05' }),
+    document('tagged', { title: '고속 물체', tags: ['터널링'], updated: '2026-12-06' }),
+    document('gongdeun', { title: '공든탑', lead: '공의 터널링', updated: '2026-10-26' })
+  ], 'latest', 'ko');
+  const ids = (query, tags = []) => content.filterWikiDocuments(documents, query, tags).map((item) => item.id);
+  // The title without its qualifier, the title's start, the title, a tag, then the rest, each latest first.
+  assert.deepEqual(ids('터널링'), ['physics-tunneling', 'tunneling-test', 'thin-wall', 'tagged', 'ccd', 'gongdeun']);
+  assert.deepEqual(ids('터널링', ['물리 엔진']), ['physics-tunneling', 'ccd']);
+  // A tag alone keeps the chosen order.
+  assert.deepEqual(ids('', ['물리 엔진']), ['ccd', 'physics-tunneling']);
+});
+
 test('only the validated public index supplies searchable documents and connected resources', () => {
   const parsed = publicWiki.parsePublicWikiIndex(index([
     document('public', { lead: 'Published needle', tags: ['shared'] }),
@@ -314,4 +331,8 @@ test('offscreen selection precedes the visible batch; closing restores public or
   assert.equal(expanded[0], docs[700]);
   assert.equal(new Set(expanded).size, docs.length);
   assert.equal(expanded.length, docs.length);
+  // In a search or a tag's list an open document keeps its place; one opened by a link is brought up.
+  assert.deepEqual(content.wikiVisibleDocuments(batch, docs[700], false, true), batch);
+  assert.deepEqual(content.wikiVisibleDocuments(batch, docs[3], false, true), batch);
+  assert.deepEqual(content.wikiVisibleDocuments(batch, docs[700], true, true), [docs[700], ...batch]);
 });
