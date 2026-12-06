@@ -9,6 +9,7 @@ import {
   isWikiEscapeMessage,
   isWikiReadyMessage,
   wikiGraphUrl,
+  wikiPointerOverMap,
   wikiResourceKey,
   type PublicWikiIndex
 } from '../utils/publicWiki';
@@ -72,6 +73,60 @@ function GraphFrame({ resource, scope, compact, allowedKeys, onError, onEscape, 
   useEffect(() => {
     sendAllowedKeys();
   }, [allowedKeys, sendAllowedKeys]);
+
+  // Space held over the map moves its view from anywhere (the hand of design tools). Keys reach the
+  // embed only once it has focus, so a Space pressed here while the pointer is over the frame is passed
+  // on, and does not scroll the page or press the focused button. Typing in a field is left alone.
+  // The embed reports the pointer over its map: a frame that opens under a resting pointer gets no
+  // pointerenter here, and moves inside it are not seen by this page.
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    let over = false;
+    let held = false;
+    const send = (down: boolean) => {
+      held = down;
+      frame.contentWindow?.postMessage({ type: 'amuwiki:space', down }, embedOrigin);
+    };
+    const isSpace = (event: KeyboardEvent) => event.code === 'Space' || event.key === ' ';
+    const typing = (element: Element | null) =>
+      !!element?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSpace(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!held && (!over || typing(document.activeElement))) return;
+      event.preventDefault();
+      if (!held) send(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!isSpace(event) || !held) return;
+      event.preventDefault();
+      send(false);
+    };
+    const onLeave = () => { over = false; };
+    const onMessage = (event: MessageEvent) => {
+      const pointer = wikiPointerOverMap(event, frame.contentWindow, config.wikiEmbedUrl);
+      if (pointer !== null) over = pointer;
+    };
+    // Pressing into the map moves focus into the frame, which then receives the Space being let go itself.
+    const release = () => {
+      if (!held) return;
+      if (document.activeElement === frame) held = false;
+      else send(false);
+    };
+    frame.addEventListener('pointerleave', onLeave);
+    window.addEventListener('message', onMessage);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', release);
+    return () => {
+      release();
+      frame.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('message', onMessage);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', release);
+    };
+  }, [embedOrigin]);
 
   useEffect(() => {
     const frame = frameRef.current;

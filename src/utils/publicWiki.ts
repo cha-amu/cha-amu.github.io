@@ -237,3 +237,10 @@ export function isWikiEscapeMessage(event: Pick<MessageEvent, 'origin' | 'source
 export function isWikiReadyMessage(event: Pick<MessageEvent, 'origin' | 'source' | 'data'>, frameWindow: Window | null, baseUrl: string) {
   return isWikiFrameMessage(event, frameWindow, baseUrl, 'amuwiki:ready');
 }
+
+/** Whether the embed reports the pointer over its map; null for any other message. */
+export function wikiPointerOverMap(event: Pick<MessageEvent, 'origin' | 'source' | 'data'>, frameWindow: Window | null, baseUrl: string) {
+  if (!isWikiFrameMessage(event, frameWindow, baseUrl, 'amuwiki:pointer')) return null;
+  const over = (event.data as { over?: unknown }).over;
+  return typeof over === 'boolean' ? over : null;
+}
