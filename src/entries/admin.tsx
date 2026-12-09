@@ -1280,14 +1280,30 @@ function GuestbookAdmin({ token, onSessionExpired }: { token: string; onSessionE
   );
 }
 
+/** The remaining session time, redrawn every second on its own so the forms beside it are not. */
+function AdminSessionRemaining() {
+  const { t } = useI18n();
+  const remainingNow = () => {
+    const current = loadAdminSession();
+    return current ? getAdminSessionRemainingMs(current) : 0;
+  };
+  const [remainingMs, setRemainingMs] = useState(remainingNow);
+  useEffect(() => {
+    const interval = window.setInterval(() => setRemainingMs(remainingNow()), ADMIN_SESSION_CLOCK_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, []);
+  return <strong>{t('admin.session.remaining', { time: formatSessionRemaining(remainingMs) })}</strong>;
+}
+
 export function AdminApp() {
   const { t } = useI18n();
+  // Only the session's token and deadline are React state, changed by login, a server refresh and
+  // expiry. A key press, click or chosen option only writes the activity time to storage: a state
+  // update there would redraw the forms between the browser's input and change events of a
+  // dropdown and put its previous option back before React saw the new one.
   const [session, setSession] = useState(() => loadAdminSession());
   const [tab, setTab] = useState<Tab>('assets');
   const [sessionMessage, setSessionMessage] = useState<AdminMessage>(null);
-  const [sessionRemainingMs, setSessionRemainingMs] = useState(() =>
-    session ? getAdminSessionRemainingMs(session) : 0
-  );
   const lastServerRefreshAt = useRef(0);
   const lastActivityWriteAt = useRef(0);
   const activitySinceServerRefresh = useRef(false);
@@ -1298,30 +1314,16 @@ export function AdminApp() {
     clearAdminSession();
     activitySinceServerRefresh.current = false;
     setSession(null);
-    setSessionRemainingMs(0);
     setSessionMessage(translatedMessage('admin.sessionExpired'));
   };
 
   useEffect(() => {
     if (!hasSession) {
       activitySinceServerRefresh.current = false;
-      setSessionRemainingMs(0);
       return undefined;
     }
 
     let cancelled = false;
-
-    const applyCurrentSession = (current: NonNullable<ReturnType<typeof loadAdminSession>>) => {
-      const remaining = getAdminSessionRemainingMs(current);
-      setSessionRemainingMs(remaining);
-      setSession((existing) => {
-        if (!existing || current.token !== existing.token || current.expiresAt !== existing.expiresAt || current.lastActiveAt !== existing.lastActiveAt) {
-          return current;
-        }
-        return existing;
-      });
-      return remaining;
-    };
 
     const refreshServerIfNeeded = (
       current: NonNullable<ReturnType<typeof loadAdminSession>>,
@@ -1350,7 +1352,7 @@ export function AdminApp() {
           if (!latest || latest.token !== tokenBeforeRefresh) return;
           const refreshed = saveAdminSession(nextSession, latest.lastActiveAt);
           activitySinceServerRefresh.current = false;
-          applyCurrentSession(refreshed);
+          setSession(refreshed);
           setSessionMessage(null);
         })
         .catch((err) => {
@@ -1365,7 +1367,6 @@ export function AdminApp() {
         expireSession();
         return;
       }
-      applyCurrentSession(current);
       if (document.visibilityState === 'visible') refreshServerIfNeeded(current);
     };
 
@@ -1379,7 +1380,6 @@ export function AdminApp() {
         return;
       }
       activitySinceServerRefresh.current = true;
-      if (shouldWriteActivity) applyCurrentSession(current);
       refreshServerIfNeeded(current, refreshForActiveUse);
     };
 
@@ -1420,7 +1420,6 @@ export function AdminApp() {
     clearAdminSession();
     activitySinceServerRefresh.current = false;
     setSession(null);
-    setSessionRemainingMs(0);
     setSessionMessage(null);
   };
   const handleSessionExpired = () => expireSession();
@@ -1433,7 +1432,7 @@ export function AdminApp() {
         </div>
         <div className="admin-session-actions">
           <p className="admin-session-status">
-            <strong>{t('admin.session.remaining', { time: formatSessionRemaining(sessionRemainingMs) })}</strong>
+            <AdminSessionRemaining />
             <span>{t('admin.session.autoRefresh')}</span>
           </p>
           <button className="button admin-logout" type="button" onClick={logout}><LogOutIcon /> {t('admin.logout')}</button>
